@@ -72,3 +72,6 @@ def predict(client: Client):
         "version": "1.0"
     }
 
+@app.post("/predict_batch")
+def predict_batch(clients: list[Client]):
+    return [predict(client) for client in clients]
