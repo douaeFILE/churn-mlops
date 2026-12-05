@@ -1,8 +1,9 @@
-.venv/
-__pycache__/
-*.pyc
-mlruns/
-mlflow.db
-airflow/
 
-data/interim/
+.venv/
+airflow/
+mlflow.db
+mlruns/
+mlartifacts/
+model/model.joblib
+.env
+__pycache__/

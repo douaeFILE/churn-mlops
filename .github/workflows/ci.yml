@@ -1,0 +1,74 @@
+name: CI MLOps
+
+on: [push, pull_request]
+
+jobs:
+  modele-api:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installation
+        run: pip install -r requirements.txt
+
+      - name: Generation des donnees
+        run: python -m src.generate_data
+
+      - name: Nettoyage
+        run: python -m src.pipeline
+
+      - name: Entrainement
+        run: |
+          python -m src.train --model logistic --C 0.1
+          python -m src.train --model logistic --C 1
+          python -m src.train --model random_forest --n_estimators 200 --max_depth 6
+          python -c "from src.train import entrainer; entrainer(model='random_forest', n_estimators=300, max_depth=None)"
+
+      - name: Promotion et export
+        run: |
+          python -m src.promote promouvoir
+          python -m src.promote exporter
+
+      - name: Tests
+        run: python -m pytest tests/ -v
+
+      - name: Build Docker
+        run: docker build -t churn-api:1.0 .
+
+      - name: Test Docker
+        run: |
+          docker run -d -p 8000:8000 churn-api:1.0
+          curl --retry 15 --retry-connrefused --retry-delay 2 --fail http://localhost:8000/health
+          curl --fail -X POST http://localhost:8000/predict -H "Content-Type: application/json" -d '{"anciennete_mois":2,"charges_mensuelles":150,"data_go_mois":10,"nb_appels_service_client":5,"contrat":"Mensuel","forfait":"Postpaye","region":"Nord"}'
+
+  dags-airflow:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installation
+        run: pip install -r requirements.txt
+
+      - name: Verification des DAGs
+        run: |
+          export AIRFLOW_HOME=$PWD/airflow
+          export PYTHONPATH=$PWD
+          export AIRFLOW__CORE__LOAD_EXAMPLES=False
+
+          python - <<'PY'
+          from airflow.models.dagbag import DagBag
+          bag = DagBag(dag_folder="dags", include_examples=False)
+          assert not bag.import_errors, bag.import_errors
+          assert len(bag.dags) == 3
+          print("Les 3 DAGs sont valides")
+          PY

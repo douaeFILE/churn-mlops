@@ -1,0 +1,2 @@
+
+import mlflowimport mlflow.sklearnimport pandas as pdmlflow.set_tracking_uri("sqlite:///mlflow.db")modele = mlflow.sklearn.load_model(    "models:/churn-model@champion")df = pd.read_csv("data/processed/clients_clean.csv")clients = df.drop(    columns=["client_id", "churn"]).head(3)probabilites = modele.predict_proba(clients)[:, 1]for i, probabilite in enumerate(probabilites, start=1):    print(f"Client {i} : risque de churn = {probabilite:.2%}")
